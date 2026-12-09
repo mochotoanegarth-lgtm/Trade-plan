@@ -24,9 +24,27 @@ input,select,textarea{background:#15130f!important;color:#f5f0e8!important;borde
 .positive,.green,.win{color:#55c78b!important}.negative,.red,.loss{color:#ef7474!important}
 .pill.be{background:rgba(233,173,85,.13)!important;color:#ffd18a!important;border-color:#70532e!important}
 a{color:#ffd18a}
+
+.profile-gate{position:fixed;inset:0;z-index:100;background:radial-gradient(circle at 80% -10%,#3a2b1b 0,transparent 34%),#100f0d;display:grid;place-items:center;padding:20px}
+.profile-box{width:min(100%,480px);background:linear-gradient(145deg,#211e19,#171512);border:1px solid #493d2e;border-radius:20px;padding:30px;box-shadow:0 25px 80px #0008}
+.profile-box h1{font-size:27px;line-height:1.2;margin:10px 0}
+.profile-note{font-size:11px;color:#b7aa98;margin:16px 0 0}
+.profile-gate .field label{font-size:12px;color:#ffd18a;font-weight:650}
+.profile-gate .field input,.profile-gate .field select{width:100%;background:#15130f;border:1px solid #514638;color:#f5f0e8;border-radius:10px;padding:12px}
 </style>
 </head>
-<body><div class="shell">
+<body><div id="profileGate" class="profile-gate">
+  <div class="profile-box">
+    <div class="eyebrow">ZENITHORA FX HUB</div>
+    <h1>Welcome to your trading workspace</h1>
+    <p class="muted">Enter your name to create or reopen your personal workspace on this device. Your journal and trading plan will be kept separate from other profiles on this browser.</p>
+    <div class="field" style="margin:20px 0"><label for="profileNameInput">Your name</label><input id="profileNameInput" maxlength="50" autocomplete="name" placeholder="Enter your name"></div>
+    <div class="field" id="savedProfileField" style="margin-bottom:16px"><label for="savedProfileSelect">Or continue with a saved profile</label><select id="savedProfileSelect"><option value="">Create a new workspace</option></select></div>
+    <button class="btn primary" id="enterWorkspace" style="width:100%">Continue to my workspace</button>
+    <p class="profile-note">Your information is saved in this browser on this device. This name-based profile is not password-protected and does not sync across devices.</p>
+  </div>
+</div>
+<div class="shell">
 <aside class="sidebar"><div class="brand"><strong>ZENITHORA FX HUB</strong><small>TRADE WITH A PLAN</small></div>
 <nav class="nav">
 <button class="active" data-view="dashboard"><span>▦</span>Dashboard</button>
@@ -37,7 +55,7 @@ a{color:#ffd18a}
 <button data-view="checklist"><span>✓</span>Pre-trade Checklist</button>
 </nav><div class="side-note">A disciplined trader plans the risk before looking for the reward.</div></aside>
 <main class="main">
-<header class="top"><div><div class="eyebrow">ZENITHORA FX HUB · TRADING WORKSPACE</div><h1 id="pageTitle">Your trading dashboard</h1><div class="muted" id="pageSub">Make every decision part of a process.</div></div><div class="top-actions no-print"><button class="btn" id="exportBackup">Export backup</button><button class="btn" id="importBackupBtn">Import backup</button><input id="importBackup" type="file" accept=".json,application/json" class="hidden"></div></header>
+<header class="top"><div><div class="eyebrow">ZENITHORA FX HUB · TRADING WORKSPACE</div><h1 id="pageTitle">Your trading dashboard</h1><div class="muted" id="pageSub">Make every decision part of a process.</div></div><div class="top-actions no-print"><button class="btn" id="exportBackup">Export backup</button><button class="btn" id="importBackupBtn">Import backup</button><button class="btn" id="switchProfile">Switch profile</button><input id="importBackup" type="file" accept=".json,application/json" class="hidden"></div></header>
 <section class="view active" id="dashboard">
 <div class="grid stats">
 <div class="card"><div class="stat-label">Total trades</div><div class="stat-value" id="statTrades">0</div><div class="stat-foot">Journal entries</div></div>
@@ -125,10 +143,19 @@ a{color:#ffd18a}
 <div class="disclaimer">ZENITHORA FX HUB · Educational tool only. Not financial advice, investment research, a recommendation, a signal service or a promise of returns. Forex and CFDs involve substantial risk; leverage can magnify losses. Consider whether these products are appropriate for you and seek independent advice if needed. XM is a separate third-party provider; any affiliate relationship must be disclosed clearly.</div>
 </main></div><div class="toast" id="toast">Saved</div>
 <script>
-const KEY='zenithora_workspace_v1';
-const defaults={trades:[],plan:{},checks:[]};let data=loadData(),lastCalc=null;
-function loadData(){try{return {...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){return {...defaults}}}
-function persist(){localStorage.setItem(KEY,JSON.stringify(data));renderAll()}
+const PROFILE_INDEX_KEY='zenithora_profiles_v1';
+const ACTIVE_PROFILE_KEY='zenithora_active_profile_v1';
+const defaults={trades:[],plan:{},checks:[]};
+let profiles=loadProfiles(),activeProfileId=localStorage.getItem(ACTIVE_PROFILE_KEY)||null,activeProfile=null,data={...defaults},lastCalc=null;
+function loadProfiles(){try{const p=JSON.parse(localStorage.getItem(PROFILE_INDEX_KEY)||'[]');return Array.isArray(p)?p:[]}catch(e){return []}}
+function saveProfiles(){localStorage.setItem(PROFILE_INDEX_KEY,JSON.stringify(profiles))}
+function loadProfileData(profile){try{return {...defaults,...JSON.parse(localStorage.getItem(profile.storageKey)||'{}')}}catch(e){return {...defaults}}}
+function saveProfileData(){if(activeProfile)localStorage.setItem(activeProfile.storageKey,JSON.stringify(data))}
+function persist(){saveProfileData();renderAll()}
+function createProfile(name){const p={id:crypto.randomUUID(),name:name.trim(),storageKey:'zenithora_workspace_'+crypto.randomUUID()};profiles.push(p);saveProfiles();return p}
+function refreshProfileOptions(){const select=$('savedProfileSelect');if(!select)return;select.innerHTML='<option value="">Create a new workspace</option>'+profiles.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');$('savedProfileField').classList.toggle('hidden',profiles.length===0)}
+function openProfileGate(){activeProfile=null;activeProfileId=null;localStorage.removeItem(ACTIVE_PROFILE_KEY);$('profileGate').classList.remove('hidden');document.querySelector('.shell').classList.add('hidden');refreshProfileOptions();$('savedProfileSelect').value='';$('profileNameInput').value='';}
+function enterWorkspace(){const selected=$('savedProfileSelect').value;const name=$('profileNameInput').value.trim();let p=selected?profiles.find(x=>x.id===selected):null;if(!p){if(!name){toast('Please enter your name');return}p=createProfile(name)}activeProfile=p;activeProfileId=p.id;localStorage.setItem(ACTIVE_PROFILE_KEY,p.id);data=loadProfileData(p);$('profileGate').classList.add('hidden');document.querySelector('.shell').classList.remove('hidden');$('pageSub').textContent='Signed in as '+p.name+' · Your personal trading workspace.';applyPlan();renderAll();toast('Welcome, '+p.name)}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
 const $=id=>document.getElementById(id);
 const val=id=>$(id).value;
@@ -163,11 +190,17 @@ const planIds=['planName','planMarkets','planSession','planTF','planRisk','planM
 function readPlan(){const p={};planIds.forEach(id=>p[id]=val(id));return p}
 function applyPlan(){planIds.forEach(id=>{if(data.plan&&data.plan[id]!==undefined)$(id).value=data.plan[id]})}
 function renderPlanPreview(){const p=readPlan();const items=[['Trader',p.planName],['Markets',p.planMarkets],['Session',p.planSession],['Timeframes',p.planTF],['Maximum risk per trade',p.planRisk?p.planRisk+'%':''],['Maximum trades per day',p.planMaxTrades],['Entry criteria',p.planSetup],['Stop-loss rules',p.planSL],['Take-profit / exit rules',p.planTP],['Markets / news to avoid',p.planAvoid],['Daily loss limit',p.planDaily],['Mindset & discipline',p.planMindset]];$('planPreviewContent').innerHTML=items.map(([k,v])=>'<p><strong>'+k+':</strong> '+(v?esc(v).replace(/\n/g,'<br>'):'<span class="muted">Not completed</span>')+'</p>').join('')}
-planIds.forEach(id=>$(id).addEventListener('input',()=>{data.plan=readPlan();localStorage.setItem(KEY,JSON.stringify(data));renderPlanPreview()}));
-$('savePlan').addEventListener('click',()=>{data.plan=readPlan();localStorage.setItem(KEY,JSON.stringify(data));toast('Trading plan saved')});
-$('printPlan').addEventListener('click',()=>{data.plan=readPlan();localStorage.setItem(KEY,JSON.stringify(data));renderPlanPreview();window.print()});
+planIds.forEach(id=>$(id).addEventListener('input',()=>{data.plan=readPlan();saveProfileData();renderPlanPreview()}));
+$('savePlan').addEventListener('click',()=>{data.plan=readPlan();saveProfileData();toast('Trading plan saved')});
+$('printPlan').addEventListener('click',()=>{data.plan=readPlan();saveProfileData();renderPlanPreview();window.print()});
 function renderChecks(){const checks=data.checks||[];document.querySelectorAll('#checks input').forEach((c,i)=>c.checked=!!checks[i]);const n=checks.filter(Boolean).length;$('checkProgress').style.width=(n/8*100)+'%';$('checkCount').textContent=n+' of 8 completed'}
-document.querySelectorAll('#checks input').forEach((c,i)=>c.addEventListener('change',()=>{data.checks=data.checks||Array(8).fill(false);data.checks[i]=c.checked;localStorage.setItem(KEY,JSON.stringify(data));renderChecks()}));
-$('resetChecks').addEventListener('click',()=>{data.checks=[];localStorage.setItem(KEY,JSON.stringify(data));renderChecks()});
-applyPlan();renderAll();
+document.querySelectorAll('#checks input').forEach((c,i)=>c.addEventListener('change',()=>{data.checks=data.checks||Array(8).fill(false);data.checks[i]=c.checked;saveProfileData();renderChecks()}));
+$('resetChecks').addEventListener('click',()=>{data.checks=[];saveProfileData();renderChecks()});
+$('enterWorkspace').addEventListener('click',enterWorkspace);
+$('profileNameInput').addEventListener('keydown',e=>{if(e.key==='Enter')enterWorkspace()});
+$('savedProfileSelect').addEventListener('change',()=>{const p=profiles.find(x=>x.id===$('savedProfileSelect').value);if(p)$('profileNameInput').value=p.name});
+$('switchProfile').addEventListener('click',openProfileGate);
+const remembered=profiles.find(p=>p.id===activeProfileId);
+if(remembered){activeProfile=remembered;data=loadProfileData(remembered);document.querySelector('.shell').classList.remove('hidden');$('profileGate').classList.add('hidden');$('pageSub').textContent='Signed in as '+remembered.name+' · Your personal trading workspace.';applyPlan();renderAll()}
+else{openProfileGate()}
 </script></body></html>
